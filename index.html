@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>HM Patio Sketcher — Hattenburg Masonry</title>
+<meta name="description" content="Sketch patio and hardscape layouts with clients — square footage and ballpark price as you draw.">
+<meta name="theme-color" content="#7c2d12">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<style>
+  :root {
+    --bg: #f6f3ee; --card: #ffffff; --ink: #292524; --muted: #78716c;
+    --line: #e7e0d8; --brick: #9a3b2e; --brick-dark: #7c2d12;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+    max-width: 720px; margin: 0 auto; -webkit-font-smoothing: antialiased;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .brand small { display: block; letter-spacing: .14em; text-transform: uppercase; font-size: 11px; color: var(--brick); font-weight: 700; }
+  .brand h1 { font-size: 24px; letter-spacing: -0.02em; }
+  .btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--brick); border-color: var(--brick); color: #fff; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+
+  .palette { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; }
+  .mat {
+    border: 2px solid var(--line); background: var(--card); border-radius: 999px;
+    padding: 8px 13px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    display: flex; align-items: center; gap: 7px; color: var(--ink);
+  }
+  .mat .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+  .mat.active { border-color: var(--brick-dark); background: #fdf6f3; }
+
+  #canvasWrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fbfaf7; }
+  canvas { display: block; touch-action: none; cursor: crosshair; }
+
+  .toolbar { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  select { border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; font-size: 14px; background: #fff; color: var(--ink); font-family: inherit; }
+
+  #tallyBox { font-size: 14px; }
+  #tallyBox .row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  #tallyBox .row:last-child { border-bottom: none; font-weight: 800; font-size: 15px; }
+  #tallyBox .lbl { display: flex; align-items: center; gap: 7px; }
+  #tallyBox .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .hint { font-size: 12.5px; color: var(--muted); }
+
+  details { margin-bottom: 14px; }
+  details > summary { cursor: pointer; font-weight: 700; font-size: 14px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; list-style: none; }
+  details[open] > summary { border-radius: 12px 12px 0 0; }
+  details .inner { background: var(--card); border: 1px solid var(--line); border-top: none; border-radius: 0 0 12px 12px; padding: 12px 14px; }
+  .rate-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; }
+  .rate-row input { width: 90px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 15px; text-align: right; font-family: inherit; }
+  .proj { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+  .proj:last-child { border-bottom: none; }
+  .proj .btn { padding: 6px 10px; font-size: 12.5px; }
+  .footnote { text-align: center; font-size: 12px; color: var(--muted); margin-top: 18px; }
+  nav.suite { margin-top: 22px; text-align: center; font-size: 12.5px; color: var(--muted); line-height: 2; }
+  nav.suite a { color: var(--brick); text-decoration: none; font-weight: 600; white-space: nowrap; margin: 0 6px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <small>Hattenburg Masonry</small>
+      <h1>Patio Sketcher</h1>
+    </div>
+    <button class="btn primary" id="exportBtn">⬇ PNG</button>
+  </header>
+
+  <div class="palette" id="palette"></div>
+
+  <div class="card" style="padding:8px">
+    <div id="canvasWrap"><canvas id="grid"></canvas></div>
+    <div class="toolbar">
+      <select id="gridSize">
+        <option value="20x15">20 × 15 ft</option>
+        <option value="30x20">30 × 20 ft</option>
+        <option value="40x30">40 × 30 ft</option>
+      </select>
+      <button class="btn" id="undoBtn">↩ Undo</button>
+      <button class="btn" id="clearBtn">Clear</button>
+      <span class="hint" style="margin-left:auto">1 square = 1 ft</span>
+    </div>
+  </div>
+
+  <div class="card" id="tallyBox"></div>
+
+  <details>
+    <summary>Price per sq ft (installed)</summary>
+    <div class="inner" id="ratesBox"></div>
+  </details>
+
+  <details>
+    <summary>Saved designs</summary>
+    <div class="inner">
+      <button class="btn" id="saveBtn" style="width:100%;margin-bottom:8px">Save current design</button>
+      <div id="projList" class="hint">No saved designs yet.</div>
+    </div>
+  </details>
+
+  <div class="footnote">Sketch with the client, tweak prices, text them the PNG.</div>
+  <nav class="suite">HM Tools:
+    <a href="https://tobyhattenburg-beep.github.io/hattenburg-job-log/">Job Log</a>
+    <a href="https://tobyhattenburg-beep.github.io/hm-invoices/">Invoices</a>
+    <a href="https://tobyhattenburg-beep.github.io/hm-job-calendar/">Calendar</a>
+    <a href="https://tobyhattenburg-beep.github.io/hm-renewals/">Renewals</a>
+    <a href="https://tobyhattenburg-beep.github.io/hm-obd-lookup/">Check-Engine</a>
+  </nav>
+
+<script src="./sketch-model.js"></script>
+<script>
+(function () {
+  'use strict';
+  var M = window.SketchModel;
+  var STORE_KEY = 'hm_sketch_v1';
+  var DEMO = /[?&]demo=1/.test(location.search);
+
+  var store = load();
+  var grid = M.createGrid(20, 15);
+  var currentMat = 'flagstone';
+  var undoStack = [];
+  var cellPx = 22;
+  var currentName = '';
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || { projects: [], ratesCents: null }; }
+    catch (e) { return { projects: [], ratesCents: null }; }
+  }
+  function persist() { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
+  var rates = store.ratesCents || Object.assign({}, M.DEFAULT_RATES_CENTS);
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // ---------- palette ----------
+  var paletteEl = document.getElementById('palette');
+  function renderPalette() {
+    var html = M.MATERIALS.map(function (m) {
+      return '<button class="mat' + (currentMat === m.id ? ' active' : '') + '" data-m="' + m.id + '">' +
+        '<span class="swatch" style="background:' + m.color + '"></span>' + m.label + '</button>';
+    }).join('');
+    html += '<button class="mat' + (currentMat === null ? ' active' : '') + '" data-m=""><span class="swatch" style="background:#fff;border:1px solid #ccc"></span>Eraser</button>';
+    paletteEl.innerHTML = html;
+  }
+  paletteEl.addEventListener('click', function (e) {
+    var b = e.target.closest('.mat');
+    if (!b) return;
+    currentMat = b.dataset.m || null;
+    renderPalette();
+  });
+
+  // ---------- canvas ----------
+  var canvas = document.getElementById('grid');
+  var ctx = canvas.getContext('2d');
+  var matColor = {};
+  M.MATERIALS.forEach(function (m) { matColor[m.id] = m.color; });
+
+  function fitCellPx() {
+    var w = document.getElementById('canvasWrap').clientWidth - 2;
+    cellPx = Math.max(10, Math.min(26, Math.floor(w / grid.cols)));
+  }
+
+  function draw() {
+    canvas.width = grid.cols * cellPx + 1;
+    canvas.height = grid.rows * cellPx + 1;
+    ctx.fillStyle = '#fbfaf7';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    Object.keys(grid.cells).forEach(function (k) {
+      var p = k.split(',');
+      ctx.fillStyle = matColor[grid.cells[k]] || '#000';
+      ctx.fillRect(+p[0] * cellPx + 1, +p[1] * cellPx + 1, cellPx - 1, cellPx - 1);
+    });
+    ctx.strokeStyle = '#e2dbd1';
+    ctx.lineWidth = 1;
+    for (var x = 0; x <= grid.cols; x++) {
+      ctx.beginPath(); ctx.moveTo(x * cellPx + .5, 0); ctx.lineTo(x * cellPx + .5, grid.rows * cellPx); ctx.stroke();
+    }
+    for (var y = 0; y <= grid.rows; y++) {
+      ctx.beginPath(); ctx.moveTo(0, y * cellPx + .5); ctx.lineTo(grid.cols * cellPx, y * cellPx + .5); ctx.stroke();
+    }
+    renderTally();
+  }
+
+  var painting = false;
+  function eventCell(e) {
+    var r = canvas.getBoundingClientRect();
+    return {
+      x: Math.floor((e.clientX - r.left) / cellPx),
+      y: Math.floor((e.clientY - r.top) / cellPx)
+    };
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    pushUndo();
+    painting = true;
+    var c = eventCell(e);
+    if (M.paintCell(grid, c.x, c.y, currentMat)) draw();
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!painting) return;
+    var c = eventCell(e);
+    if (M.paintCell(grid, c.x, c.y, currentMat)) draw();
+  });
+  canvas.addEventListener('pointerup', function () { painting = false; });
+  canvas.addEventListener('pointercancel', function () { painting = false; });
+
+  function pushUndo() {
+    undoStack.push(JSON.stringify(grid.cells));
+    if (undoStack.length > 40) undoStack.shift();
+  }
+  document.getElementById('undoBtn').addEventListener('click', undo);
+  function undo() {
+    if (!undoStack.length) return;
+    grid.cells = JSON.parse(undoStack.pop());
+    draw();
+  }
+  document.getElementById('clearBtn').addEventListener('click', function () {
+    if (!Object.keys(grid.cells).length) return;
+    pushUndo();
+    grid.cells = {};
+    draw();
+  });
+
+  document.getElementById('gridSize').addEventListener('change', function () {
+    var p = this.value.split('x');
+    grid = M.createGrid(+p[0], +p[1]);
+    undoStack = [];
+    fitCellPx();
+    draw();
+  });
+
+  // ---------- tally ----------
+  function renderTally() {
+    var est = M.estimate(M.tally(grid), rates);
+    if (!est.lines.length) {
+      document.getElementById('tallyBox').innerHTML = '<span class="hint">Pick a material and paint the layout — square footage and a ballpark price show up here.</span>';
+      return;
+    }
+    var html = est.lines.map(function (l) {
+      return '<div class="row"><span class="lbl"><span class="swatch" style="background:' + matColor[l.id] + '"></span>' + l.label + ' — ' + l.sqft + ' sq ft × ' + M.formatCents(l.rateCents) + '</span><b>' + M.formatCents(l.costCents) + '</b></div>';
+    }).join('');
+    html += '<div class="row"><span>Total · ' + est.totalSqft + ' sq ft</span><span id="grandTotal">' + M.formatCents(est.totalCents) + '</span></div>';
+    document.getElementById('tallyBox').innerHTML = html;
+  }
+
+  // ---------- rates ----------
+  function renderRates() {
+    document.getElementById('ratesBox').innerHTML = M.MATERIALS.map(function (m) {
+      return '<div class="rate-row"><span>' + m.label + '</span><span>$ <input type="number" step="0.5" min="0" inputmode="decimal" data-rate="' + m.id + '" value="' + (rates[m.id] / 100) + '"> /sq ft</span></div>';
+    }).join('');
+  }
+  document.getElementById('ratesBox').addEventListener('input', function (e) {
+    var id = e.target.dataset.rate;
+    if (!id) return;
+    rates[id] = Math.round(parseFloat(e.target.value || 0) * 100);
+    store.ratesCents = rates;
+    persist();
+    renderTally();
+  });
+
+  // ---------- projects ----------
+  function saveProject(name) {
+    var existing = store.projects.find(function (p) { return p.name === name; });
+    var rec = { name: name, cols: grid.cols, rows: grid.rows, cells: grid.cells, updatedAt: Date.now() };
+    if (existing) Object.assign(existing, rec);
+    else store.projects.unshift(rec);
+    persist();
+    currentName = name;
+    renderProjects();
+  }
+  document.getElementById('saveBtn').addEventListener('click', function () {
+    var name = prompt('Name this design (client or address):', currentName || '');
+    if (name && name.trim()) saveProject(name.trim());
+  });
+  function renderProjects() {
+    var el = document.getElementById('projList');
+    if (!store.projects.length) { el.innerHTML = 'No saved designs yet.'; return; }
+    el.innerHTML = store.projects.map(function (p, i) {
+      return '<div class="proj"><b>' + esc(p.name) + '</b><span><button class="btn" data-load="' + i + '">Open</button> <button class="btn" data-del="' + i + '">✕</button></span></div>';
+    }).join('');
+  }
+  document.getElementById('projList').addEventListener('click', function (e) {
+    if (e.target.dataset.load != null) {
+      var p = store.projects[+e.target.dataset.load];
+      grid = { cols: p.cols, rows: p.rows, cells: JSON.parse(JSON.stringify(p.cells)) };
+      currentName = p.name;
+      undoStack = [];
+      document.getElementById('gridSize').value = p.cols + 'x' + p.rows;
+      fitCellPx();
+      draw();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (e.target.dataset.del != null) {
+      if (confirm('Delete this design?')) {
+        store.projects.splice(+e.target.dataset.del, 1);
+        persist();
+        renderProjects();
+      }
+    }
+  });
+
+  // ---------- PNG export ----------
+  document.getElementById('exportBtn').addEventListener('click', function () {
+    var est = M.estimate(M.tally(grid), rates);
+    var pad = 24, lineH = 26;
+    var footerLines = est.lines.map(function (l) {
+      return l.label + ': ' + l.sqft + ' sq ft × ' + M.formatCents(l.rateCents) + ' = ' + M.formatCents(l.costCents);
+    });
+    footerLines.push('Estimated total: ' + est.totalSqft + ' sq ft — ' + M.formatCents(est.totalCents));
+    var out = document.createElement('canvas');
+    out.width = Math.max(canvas.width + pad * 2, 460);
+    out.height = canvas.height + pad * 3 + 40 + footerLines.length * lineH + 20;
+    var o = out.getContext('2d');
+    o.fillStyle = '#ffffff';
+    o.fillRect(0, 0, out.width, out.height);
+    o.fillStyle = '#7c2d12';
+    o.font = 'bold 22px Georgia, serif';
+    o.fillText('Hattenburg Masonry — ' + (currentName || 'Layout Sketch'), pad, pad + 18);
+    o.drawImage(canvas, pad, pad + 40);
+    o.fillStyle = '#292524';
+    o.font = '16px Arial, sans-serif';
+    footerLines.forEach(function (t, i) {
+      if (i === footerLines.length - 1) o.font = 'bold 17px Arial, sans-serif';
+      o.fillText(t, pad, pad + 40 + canvas.height + 30 + i * lineH);
+    });
+    o.font = '12px Arial, sans-serif';
+    o.fillStyle = '#78716c';
+    o.fillText('Ballpark only — final quote after site visit. 1 square = 1 sq ft.', pad, out.height - 14);
+    var a = document.createElement('a');
+    a.href = out.toDataURL('image/png');
+    a.download = 'hm-sketch-' + (currentName || 'layout').replace(/[^\w-]+/g, '-').toLowerCase() + '.png';
+    a.click();
+  });
+
+  // ---------- demo ----------
+  function seedDemo() {
+    var x, y;
+    for (y = 3; y < 12; y++) for (x = 2; x < 12; x++) M.paintCell(grid, x, y, 'flagstone');
+    for (x = 1; x < 13; x++) { M.paintCell(grid, x, 2, 'brick'); M.paintCell(grid, x, 12, 'brick'); }
+    for (y = 2; y < 13; y++) { M.paintCell(grid, 1, y, 'brick'); M.paintCell(grid, 12, y, 'brick'); }
+    for (y = 6; y < 9; y++) for (x = 13; x < 19; x++) M.paintCell(grid, x, y, 'gravel');
+  }
+
+  // ---------- boot ----------
+  renderPalette();
+  renderRates();
+  renderProjects();
+  fitCellPx();
+  if (DEMO) seedDemo();
+  draw();
+  window.addEventListener('resize', function () { fitCellPx(); draw(); });
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  }
+
+  // Hooks for the automated self-test.
+  window.HMApp = {
+    paintAt: function (x, y) { return M.paintCell(grid, x, y, currentMat) && (draw(), true); },
+    setMaterial: function (m) { currentMat = m; renderPalette(); },
+    pushUndo: pushUndo,
+    undo: undo,
+    saveProject: saveProject,
+    grid: function () { return grid; }
+  };
+
+  // Dev-only end-to-end check: ?selftest=1, result in #selftestResult.
+  if (/[?&]selftest=1/.test(location.search)) {
+    setTimeout(function () {
+      var out = [];
+      try {
+        localStorage.removeItem(STORE_KEY);
+        store = { projects: [], ratesCents: null };
+        window.HMApp.setMaterial('brick');
+        window.HMApp.pushUndo();
+        window.HMApp.paintAt(0, 0);
+        window.HMApp.paintAt(1, 0);
+        window.HMApp.paintAt(2, 0);
+        var t = M.tally(grid);
+        out.push(t.brick === 3 ? 'PASS paint' : 'FAIL paint=' + JSON.stringify(t));
+        var total = document.getElementById('grandTotal');
+        out.push(total && total.textContent === '$75.00' ? 'PASS estimate' : 'FAIL estimate=' + (total && total.textContent));
+        window.HMApp.undo();
+        out.push(Object.keys(grid.cells).length === 0 ? 'PASS undo' : 'FAIL undo n=' + Object.keys(grid.cells).length);
+        window.HMApp.setMaterial('paver');
+        window.HMApp.pushUndo();
+        window.HMApp.paintAt(4, 4);
+        window.HMApp.saveProject('SelfTest Patio');
+        var stored = localStorage.getItem(STORE_KEY) || '';
+        out.push(stored.indexOf('SelfTest Patio') > -1 ? 'PASS saved' : 'FAIL saved');
+        out.push(document.getElementById('projList').textContent.indexOf('SelfTest Patio') > -1 ? 'PASS rendered' : 'FAIL rendered');
+      } catch (err) { out.push('FAIL exception: ' + err.message); }
+      var el = document.createElement('div');
+      el.id = 'selftestResult';
+      el.textContent = out.join(' | ');
+      document.body.appendChild(el);
+    }, 60);
+  }
+})();
+</script>
+</body>
+</html>
